@@ -28,8 +28,8 @@ CAM_JSON = ROOT / "shared" / "camera_r0.json"
 OUT_PNG = ROOT / "outputs" / "03_sdf_spheretracing.png"
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-MAX_STEPS = 96
-HIT_EPS = 1e-3
+MAX_STEPS = 160
+HIT_EPS = 8e-3
 T_MAX = 12.0
 
 
@@ -42,9 +42,8 @@ def load_sdf():
 
 
 def trilinear_sdf(p, sdf, bb_min, bb_max):
-    """Sample SDF at points p (..., 3). Outside bbox: return distance-to-bbox
-    (a safe lower bound on the true SDF, which keeps sphere tracing efficient
-    when starting from far away).
+    """Sample SDF/UDF at points p (..., 3). Outside bbox: return distance-to-bbox
+    plus border distance, which keeps tracing efficient when starting far away.
     """
     inside_off = torch.maximum(bb_min - p, p - bb_max)              # (..., 3)
     outside_d = inside_off.clamp(min=0).norm(dim=-1)                 # (...)
@@ -68,7 +67,7 @@ def trilinear_sdf(p, sdf, bb_min, bb_max):
     )  # (1, 1, 1, 1, P)
     sampled = sampled.reshape(p.shape[:-1])               # (...)
 
-    return torch.where(inside, sampled, outside_d)
+    return torch.where(inside, sampled, outside_d + sampled)
 
 
 def make_rays(cam):
@@ -97,17 +96,17 @@ def make_rays(cam):
 def sphere_trace(origin, dirs, sdf, bb_min, bb_max):
     H, W, _ = dirs.shape
     t = torch.zeros(H, W, device=DEVICE)
+    hit = torch.zeros(H, W, dtype=torch.bool, device=DEVICE)
     for _ in range(MAX_STEPS):
         p = origin + t.unsqueeze(-1) * dirs
         d = trilinear_sdf(p, sdf, bb_min, bb_max)
-        # don't step backwards through the surface; clamp to small positive
+        active = (~hit) & (t < T_MAX)
+        hit = hit | ((d < HIT_EPS) & active)
         step = d.clamp(min=HIT_EPS * 0.1)
-        t = t + step
-        if (t > T_MAX).all():
+        t = torch.where(active, t + step, t)
+        if (~active).all():
             break
     p_final = origin + t.unsqueeze(-1) * dirs
-    d_final = trilinear_sdf(p_final, sdf, bb_min, bb_max)
-    hit = (d_final.abs() < HIT_EPS) & (t < T_MAX)
     return p_final, hit
 
 

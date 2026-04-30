@@ -14,13 +14,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "lego.obj"
 OUT.parent.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(ROOT))
+from shared.blender_lego_scene import hide_non_lego_meshes, scene_bbox
 
-# select every mesh in the scene
+lego_objs, skipped_objs = hide_non_lego_meshes(bpy)
+if not lego_objs:
+    raise RuntimeError("No Lego model instances found in the blend scene")
+bb_min, bb_max = scene_bbox(lego_objs)
+print(
+    f"[export_mesh] kept {len(lego_objs)} lego mesh instances, skipped {len(skipped_objs)} templates; "
+    f"bbox {tuple(bb_min)} -> {tuple(bb_max)}",
+    file=sys.stderr,
+)
+
 bpy.ops.object.select_all(action="DESELECT")
-for obj in bpy.data.objects:
-    if obj.type == "MESH":
-        obj.select_set(True)
-        bpy.context.view_layer.objects.active = obj
+for obj in lego_objs:
+    obj.select_set(True)
+bpy.context.view_layer.objects.active = lego_objs[0]
 
 # Blender 4.x: export_scene.obj was removed in favor of wm.obj_export
 bpy.ops.wm.obj_export(
@@ -30,10 +40,8 @@ bpy.ops.wm.obj_export(
     export_materials=False,
     export_uv=False,
     export_normals=False,
-    # Use Blender's native axes (no rotation applied on export). The camera
-    # poses in transforms_test.json are in Blender world coords, so the mesh
-    # must stay in Blender world coords too.
-    forward_axis="NEGATIVE_Y",
+    # Preserve Blender/NeRF Synthetic world axes for the SDF renderer.
+    forward_axis="Y",
     up_axis="Z",
 )
 print(f"[export_mesh] wrote {OUT}", file=sys.stderr)
