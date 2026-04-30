@@ -30,7 +30,10 @@ bpy.ops.wm.obj_export(
     export_materials=False,
     export_uv=False,
     export_normals=False,
-    forward_axis="NEGATIVE_Z",
-    up_axis="Y",
+    # Use Blender's native axes (no rotation applied on export). The camera
+    # poses in transforms_test.json are in Blender world coords, so the mesh
+    # must stay in Blender world coords too.
+    forward_axis="NEGATIVE_Y",
+    up_axis="Z",
 )
 print(f"[export_mesh] wrote {OUT}", file=sys.stderr)

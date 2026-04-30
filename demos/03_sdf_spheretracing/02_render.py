@@ -151,6 +151,20 @@ def main():
     with open(CAM_JSON) as f:
         cam = json.load(f)
     origin, dirs = make_rays(cam)
+
+    # ---------- diagnostics ----------
+    cam_pos = origin[0, 0]
+    H, W = origin.shape[:2]
+    center_dir = dirs[H // 2, W // 2]
+    print(f"sdf grid: {sdf.shape}, range [{sdf.min().item():+.3f}, {sdf.max().item():+.3f}]")
+    print(f"sdf bbox: {bb_min.tolist()} -> {bb_max.tolist()}")
+    print(f"cam pos:  {cam_pos.tolist()}")
+    print(f"cam looks toward (center pixel dir): {center_dir.tolist()}")
+    # SDF at the world origin (should be inside or close to the mesh body)
+    origin_val = trilinear_sdf(torch.zeros(3, device=DEVICE), sdf, bb_min, bb_max)
+    print(f"sdf at world origin: {origin_val.item():+.3f}")
+    # ---------------------------------
+
     p, hit = sphere_trace(origin, dirs, sdf, bb_min, bb_max)
     n = sdf_normal(p, sdf, bb_min, bb_max)
     rgba = shade(p, n, hit, dirs)

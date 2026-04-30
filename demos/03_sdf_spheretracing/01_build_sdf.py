@@ -47,14 +47,24 @@ def main():
     f = SDF(verts, faces)
     sdf = f(pts).astype(np.float32)  # (RES^3,)
 
-    # sanity check the sign on the mesh centroid (should be inside for a solid lego)
-    centroid = verts.mean(0, keepdims=True).astype(np.float32)
-    centroid_val = float(f(centroid)[0])
-    print(f"centroid SDF = {centroid_val:+.4f}")
-    if centroid_val > 0:
-        # library returned positive inside -> flip so we use "negative inside" convention
+    # Robust sign check: pick a known-inside point (sample random points,
+    # find one for which f.contains() reports True), then verify the
+    # SDF library's actual sign convention on that point.
+    rng = np.random.default_rng(0)
+    span = bb_max - bb_min
+    inside_pt = None
+    for _ in range(2000):
+        cand = bb_min + rng.random(3).astype(np.float32) * span
+        if bool(f.contains(cand[None, :])[0]):
+            inside_pt = cand[None, :]
+            break
+    assert inside_pt is not None, "couldn't find a point inside the mesh"
+    inside_val = float(f(inside_pt)[0])
+    print(f"sample-inside point {inside_pt[0]} -> SDF = {inside_val:+.4f}")
+    # standard SDF convention = NEGATIVE inside. flip if library returned positive there.
+    if inside_val > 0:
         sdf = -sdf
-        print("  flipped sign to (negative inside, positive outside)")
+        print("  flipped sign -> (negative inside, positive outside)")
 
     sdf = sdf.reshape(RES, RES, RES)
     print(f"sdf range: [{sdf.min():.3f}, {sdf.max():.3f}], "
