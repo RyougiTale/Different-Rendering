@@ -34,6 +34,19 @@ def main():
     print(f"mesh: {len(verts)} verts, {len(faces)} faces, "
           f"bbox {verts.min(0)} -> {verts.max(0)}")
 
+    # Normalize the mesh to match the NeRF Synthetic camera frame: cameras
+    # orbit the world origin at radius ~4 and expect the subject to fit within
+    # extent ~1.5. Many lego.blend files online are at modeling scale (large,
+    # off-center, sitting on a ground plane), so we recenter and rescale.
+    TARGET_EXTENT = 1.5
+    bbox_min, bbox_max = verts.min(0), verts.max(0)
+    center = (bbox_min + bbox_max) * 0.5
+    extent = (bbox_max - bbox_min).max()
+    scale = TARGET_EXTENT / extent
+    verts = (verts - center) * scale
+    print(f"  normalized: center={center}, scale={scale:.5f}")
+    print(f"  new bbox: {verts.min(0)} -> {verts.max(0)}")
+
     bb_min = verts.min(0) - PAD
     bb_max = verts.max(0) + PAD
 
