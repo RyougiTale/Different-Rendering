@@ -37,7 +37,7 @@ TARGET_EXTENT = 1.5   # match the NeRF Synthetic Lego scale
 def main():
     mesh = trimesh.load(MESH, force="mesh")
     verts = np.asarray(mesh.vertices, dtype=np.float64)
-    faces = np.asarray(mesh.faces, dtype=np.int32)
+    faces = np.asarray(mesh.faces, dtype=np.int64)   # newer libigl binding wants int64
     print(f"mesh: {len(verts)} verts, {len(faces)} faces, "
           f"bbox {verts.min(0)} -> {verts.max(0)}")
 
@@ -58,14 +58,16 @@ def main():
     X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij")
     pts = np.stack([X, Y, Z], axis=-1).reshape(-1, 3)
 
-    # SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER = 4 in libigl
-    sign_fast_wn = getattr(igl, "SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER", 4)
+    # Newer libigl bindings expose the sign_type as an enum (not an int).
+    try:
+        sign_fast_wn = igl.SignedDistanceType.SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER
+    except AttributeError:
+        sign_fast_wn = igl.pyigl_core.SignedDistanceType.SIGNED_DISTANCE_TYPE_FAST_WINDING_NUMBER
+
     print(f"computing SDF for {pts.shape[0]:,} points (fast winding number)...")
-    result = igl.signed_distance(pts, verts, faces, sign_type=sign_fast_wn,
-                                 return_normals=False)
-    # libigl bindings differ across versions: returns either (S, I, C) or just S
-    sdf = result[0] if isinstance(result, tuple) else result
-    sdf = np.asarray(sdf, dtype=np.float32).reshape(RES, RES, RES)
+    result = igl.signed_distance(pts, verts, faces, sign_type=sign_fast_wn)
+    # newer binding always returns (S, I, C, N); older returns (S, I, C)
+    sdf = np.asarray(result[0], dtype=np.float32).reshape(RES, RES, RES)
 
     interior_frac = float((sdf < 0).mean())
     print(f"sdf range: [{sdf.min():+.3f}, {sdf.max():+.3f}]")
