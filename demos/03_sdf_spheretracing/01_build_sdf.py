@@ -28,7 +28,7 @@ OUT = ROOT / "data" / "lego_sdf.npz"
 RES = 256
 PAD = 0.3
 TARGET_EXTENT = 1.5
-SEAL_DILATION_ITERS = 1   # bump to 2 or 3 if flood fill leaks into the interior
+SEAL_DILATION_ITERS = 2   # bump to 2 or 3 if flood fill leaks into the interior
 
 
 def main():
