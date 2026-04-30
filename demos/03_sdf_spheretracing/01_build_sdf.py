@@ -51,21 +51,22 @@ def main():
     pitch = (bb_max - bb_min).max() / RES
     print(f"  fixed grid: pitch={pitch:.5f}, RES={RES}")
 
-    print("voxelizing surface (this may take a minute on a 2M-face mesh)...")
-    vox = mesh.voxelized(pitch=pitch)
-    print(f"  raw vox.matrix shape={vox.matrix.shape}, "
-          f"surface voxels={vox.matrix.sum():,}")
+    # Dense surface sampling: trimesh.voxelized()'s subdivide method only
+    # tags the voxel containing each subdivided-triangle centroid, which
+    # leaves a sparse, leaky surface for Lego CAD meshes. Drawing N uniform
+    # samples on the (continuous) mesh surface and binning each into its
+    # voxel produces a much thicker, more reliable rasterization.
+    N_SAMPLES = 8_000_000
+    print(f"dense surface sampling ({N_SAMPLES:,} points)...")
+    samples, _ = trimesh.sample.sample_surface(mesh, N_SAMPLES)
+    print(f"  drew {len(samples):,} surface samples")
 
-    # Place sparse vox.matrix into a fixed (RES, RES, RES) grid aligned to bb_min.
+    idx = np.floor((samples - bb_min) / pitch).astype(int)
+    valid = ((idx >= 0) & (idx < RES)).all(axis=1)
+    idx = idx[valid]
     grid = np.zeros((RES, RES, RES), dtype=bool)
-    occ = np.argwhere(vox.matrix)
-    if len(occ):
-        occ_world = vox.transform[:3, 3] + (occ + 0.5) * pitch
-        idx = np.floor((occ_world - bb_min) / pitch).astype(int)
-        valid = ((idx >= 0) & (idx < RES)).all(axis=1)
-        idx = idx[valid]
-        grid[idx[:, 0], idx[:, 1], idx[:, 2]] = True
-    print(f"  surface voxels in fixed grid: {grid.sum():,}")
+    grid[idx[:, 0], idx[:, 1], idx[:, 2]] = True
+    print(f"  unique surface voxels: {grid.sum():,}")
 
     print(f"sealing surface (dilation iters={SEAL_DILATION_ITERS}) and flood-filling...")
     sealed = binary_dilation(grid, iterations=SEAL_DILATION_ITERS)
